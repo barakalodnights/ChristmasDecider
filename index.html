@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Christmas Gift Idea Decider</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    body {
+      margin: 0;
+      background: #faf7f0;
+      color: #1e1e1e;
+    }
+
+    .page {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 32px 20px 48px;
+    }
+
+    h1 {
+      margin-bottom: 8px;
+      text-align: center;
+    }
+
+    p.lead {
+      margin-top: 0;
+      margin-bottom: 32px;
+      text-align: center;
+      color: #444;
+    }
+
+    form {
+      background: #ffffff;
+      border-radius: 12px;
+      box-shadow: 0 8px 18px rgba(0, 0, 0, 0.08);
+      padding: 24px;
+      margin-bottom: 36px;
+    }
+
+    form label {
+      font-weight: 600;
+      display: block;
+      margin-bottom: 6px;
+    }
+
+    input[type="text"],
+    textarea {
+      width: 100%;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 16px;
+      box-sizing: border-box;
+      margin-bottom: 16px;
+      background: #ffffff;
+      color: #1e1e1e;
+    }
+
+    input::placeholder,
+    textarea::placeholder {
+      color: #7a7a7a;
+    }
+
+    textarea {
+      resize: vertical;
+      min-height: 80px;
+    }
+
+    button {
+      background: #d64c4c;
+      color: #fff;
+      border: none;
+      border-radius: 999px;
+      padding: 10px 18px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.1s ease, box-shadow 0.2s ease;
+    }
+
+    button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 14px rgba(214, 76, 76, 0.35);
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      box-shadow: none;
+      transform: none;
+    }
+
+    .idea-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    button.delete-button {
+      background: #5c5c5c;
+    }
+
+    button.delete-button:hover {
+      box-shadow: 0 6px 14px rgba(92, 92, 92, 0.35);
+    }
+
+    .ideas {
+      display: grid;
+      gap: 16px;
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+
+    .idea-card {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
+      display: grid;
+      gap: 12px;
+    }
+
+    .idea-image {
+      width: 100%;
+      border-radius: 8px;
+      object-fit: cover;
+      max-height: 260px;
+    }
+
+    .idea-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    .idea-title {
+      margin: 0;
+      font-size: 20px;
+    }
+
+    .idea-votes {
+      font-weight: 600;
+      color: #d64c4c;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: #666;
+      padding: 32px;
+      background: rgba(255, 255, 255, 0.85);
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+    }
+
+    .status {
+      margin-top: 16px;
+      text-align: center;
+      color: #8b4513;
+    }
+
+    .status.error {
+      color: #b00020;
+    }
+
+    @media (max-width: 600px) {
+      .idea-header {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+
+      button.vote-button {
+        width: 100%;
+        text-align: center;
+        justify-self: stretch;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <h1>Christmas Gift Idea Decider</h1>
+    <p class="lead">Share your best ideas and vote for the gifts Mom and Dad will love most.</p>
+
+    <form id="ideaForm" autocomplete="off">
+      <label for="ideaTitle">Gift idea</label>
+      <input id="ideaTitle" name="ideaTitle" type="text" placeholder="Ex: Weekend getaway or custom family portrait" required>
+
+      <label for="ideaNotes">Notes (optional)</label>
+      <textarea id="ideaNotes" name="ideaNotes" placeholder="Why it's great, price range, where to buy…"></textarea>
+
+      <button type="submit">Add idea</button>
+    </form>
+
+    <section aria-live="polite">
+      <ul class="ideas" id="ideasList"></ul>
+      <p class="empty-state" id="emptyState">No ideas yet. Add the first suggestion to get started!</p>
+      <p class="status" id="statusMessage" role="status"></p>
+    </section>
+
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.min.js" integrity="sha384-NNePyabYRaJyedI6EQAY7SV5Z8/0sQkuQ5WVfhKm0H+j0KSugkI2ZMNzw/QtzAWz" crossorigin="anonymous"></script>
+  <script src="config.js"></script>
+  <script>
+    const statusMessage = document.getElementById("statusMessage");
+    const ideaForm = document.getElementById("ideaForm");
+    const ideasList = document.getElementById("ideasList");
+    const emptyState = document.getElementById("emptyState");
+    const ideaSubmitButton = ideaForm.querySelector("button[type='submit']");
+
+    let ideas = [];
+
+    function setStatus(message, isError = false) {
+      statusMessage.textContent = message;
+      statusMessage.classList.toggle("error", Boolean(isError));
+    }
+
+    function clearStatus() {
+      statusMessage.textContent = "";
+      statusMessage.classList.remove("error");
+    }
+
+    function createIdeaCard(idea) {
+      const li = document.createElement("li");
+      li.className = "idea-card";
+      li.dataset.id = idea.id;
+
+      const header = document.createElement("div");
+      header.className = "idea-header";
+
+      const title = document.createElement("h2");
+      title.className = "idea-title";
+      title.textContent = idea.title;
+
+      const voteInfo = document.createElement("div");
+      voteInfo.className = "idea-votes";
+      voteInfo.textContent = `${idea.votes} vote${idea.votes === 1 ? "" : "s"}`;
+
+      header.appendChild(title);
+      header.appendChild(voteInfo);
+      li.appendChild(header);
+
+      if (idea.notes) {
+        const notes = document.createElement("p");
+        notes.textContent = idea.notes;
+        li.appendChild(notes);
+      }
+
+      const actions = document.createElement("div");
+      actions.className = "idea-actions";
+
+      const voteButton = document.createElement("button");
+      voteButton.type = "button";
+      voteButton.className = "vote-button";
+      voteButton.textContent = "Add a vote";
+      voteButton.addEventListener("click", async () => {
+        voteButton.disabled = true;
+        await incrementVote(idea.id);
+        voteButton.disabled = false;
+      });
+
+      actions.appendChild(voteButton);
+
+      const deleteButton = document.createElement("button");
+      deleteButton.type = "button";
+      deleteButton.className = "delete-button";
+      deleteButton.textContent = "Delete idea";
+      deleteButton.addEventListener("click", async () => {
+        const confirmed = window.confirm(`Delete "${idea.title}"? This action can't be undone.`);
+        if (!confirmed) {
+          return;
+        }
+
+        deleteButton.disabled = true;
+        await deleteIdea(idea.id);
+        deleteButton.disabled = false;
+      });
+
+      actions.appendChild(deleteButton);
+      li.appendChild(actions);
+
+      return li;
+    }
+
+    function renderIdeas() {
+      ideasList.innerHTML = "";
+      if (!ideas.length) {
+        emptyState.hidden = false;
+        return;
+      }
+
+      emptyState.hidden = true;
+
+      const sortedIdeas = [...ideas].sort((a, b) => b.votes - a.votes || new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+      sortedIdeas.forEach((idea) => {
+        ideasList.appendChild(createIdeaCard(idea));
+      });
+    }
+
+    const supabaseUrl = window.SUPABASE_URL || "";
+    const supabaseAnonKey = window.SUPABASE_ANON_KEY || "";
+
+    if (!supabaseUrl || !supabaseAnonKey || !window.supabase) {
+      setStatus("Add your Supabase project info in config.js to enable sharing ideas.", true);
+      ideaSubmitButton.disabled = true;
+    }
+
+    const client = (window.supabase && supabaseUrl && supabaseAnonKey)
+      ? window.supabase.createClient(supabaseUrl, supabaseAnonKey)
+      : null;
+
+    async function fetchIdeas() {
+      if (!client) {
+        return;
+      }
+
+      setStatus("Loading ideas…");
+      const { data, error } = await client
+        .from("ideas")
+        .select("id, title, notes, votes, created_at")
+        .order("votes", { ascending: false })
+        .order("created_at", { ascending: true });
+
+      if (error) {
+        setStatus("We couldn't load ideas. Please try again.", true);
+        console.error(error);
+        return;
+      }
+
+      ideas = data || [];
+      clearStatus();
+      renderIdeas();
+    }
+
+    async function addIdea({ title, notes }) {
+      if (!client) {
+        return null;
+      }
+
+      setStatus("Saving idea…");
+      const payload = { title, notes, votes: 0 };
+      const { data, error } = await client
+        .from("ideas")
+        .insert(payload)
+        .select("id, title, notes, votes, created_at")
+        .single();
+
+      if (error) {
+        setStatus("We couldn't save that idea. Please try again.", true);
+        console.error(error);
+        return null;
+      }
+
+      ideas.push(data);
+      clearStatus();
+      renderIdeas();
+      return data;
+    }
+
+    async function incrementVote(id) {
+      if (!client) {
+        return;
+      }
+
+      const index = ideas.findIndex((idea) => idea.id === id);
+      if (index === -1) {
+        return;
+      }
+
+      setStatus("Updating vote…");
+      const { data, error } = await client.rpc("increment_vote", { idea_uuid: id });
+
+      if (error) {
+        setStatus("Vote didn't go through. Try again.", true);
+        console.error(error);
+        return;
+      }
+
+      if (Array.isArray(data) && data.length > 0) {
+        ideas[index] = data[0];
+      } else if (data) {
+        ideas[index] = data;
+      }
+
+      clearStatus();
+      renderIdeas();
+    }
+
+    async function deleteIdea(id) {
+      if (!client) {
+        return;
+      }
+
+      setStatus("Removing idea…");
+      const { error } = await client
+        .from("ideas")
+        .delete()
+        .eq("id", id);
+
+      if (error) {
+        setStatus("Idea couldn't be removed. Please try again.", true);
+        console.error(error);
+        return;
+      }
+
+      ideas = ideas.filter((idea) => idea.id !== id);
+      clearStatus();
+      renderIdeas();
+    }
+
+    ideaForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      const formData = new FormData(ideaForm);
+      const title = String(formData.get("ideaTitle") || "").trim();
+      const notes = String(formData.get("ideaNotes") || "").trim();
+
+      if (!title) {
+        return;
+      }
+
+      ideaSubmitButton.disabled = true;
+
+      const newIdea = {
+        title,
+        notes,
+      };
+
+      const result = await addIdea(newIdea);
+
+      if (result) {
+        ideaForm.reset();
+        ideaForm.ideaTitle.focus();
+      }
+
+      ideaSubmitButton.disabled = false;
+    });
+
+    if (client) {
+      fetchIdeas();
+
+      client
+        .channel("public:ideas")
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "ideas" },
+          (payload) => {
+            if (!payload.new && !payload.old) {
+              return;
+            }
+
+            switch (payload.eventType) {
+              case "INSERT": {
+                const exists = ideas.some((idea) => idea.id === payload.new.id);
+                if (!exists) {
+                  ideas.push(payload.new);
+                }
+                break;
+              }
+              case "UPDATE": {
+                const idx = ideas.findIndex((idea) => idea.id === payload.new.id);
+                if (idx !== -1) {
+                  ideas[idx] = payload.new;
+                }
+                break;
+              }
+              case "DELETE":
+                ideas = ideas.filter((idea) => idea.id !== payload.old.id);
+                break;
+              default:
+                break;
+            }
+            renderIdeas();
+          }
+        )
+        .subscribe();
+    }
+  </script>
+</body>
+</html>
